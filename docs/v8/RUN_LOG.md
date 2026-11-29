@@ -360,3 +360,26 @@ GitHub Actions [run #46098339623](https://github.com/soueilouay-creator/uneXxxx/
 - **renderer-e2e:** `docker build --pull -f renderer/Dockerfile -t unexpected-creator-renderer:locked .` followed by `python -m unittest tests.test_creator_end_to_end -v` — 2 tests, 0 failures (27.587 seconds). A real vertical MP4 was rendered with worker networking disabled. Renderer image ID: `sha256:91e11bbe3563f936f6c8694f12141c4695a2530bb554240af25f1dc29e3505f4`.
 
 The run also verified the changed-file SHA-256 inventory for 13 changed paths. The only follow-up after this tested commit is this documentation-only CI closure and its inventory digest; no executable source or tests changed after the successful run. PR #19 remains draft, open and unmerged; no production deployment or migration occurred.
+
+
+## Run 19 — 2026-11-29: least-privilege recovery inspection credential
+
+**Implementation commit:** pending CI at the time this entry was authored.  
+**Rollback branch:** `backup/v8-core-pre-readonly-scope-20261129` at pre-change head `26ecaf7bff5606a6dab501ffacc2aa3bfb168565`.
+
+### Added
+
+- `unexpected_runtime/http_api.py`: optional `UNEXPECTED_RUNTIME_READONLY_API_TOKEN` / `readonly_api_token` support and an exact read-only route, `GET /v1/operator/workflows/{workflow_id}/recovery-inspection`.
+- The read-only credential is accepted only on that exact route. Existing full API token authorization is unchanged; every other `/v1/*` route and all POST/MCP paths remain full-token-only.
+- The new route reuses `inspect_workflow_recovery`, applies a per-client-IP in-memory rate limit, and returns only the sanitized diagnostic report. No mutation or replay is possible.
+- `tests/test_command_center_api.py`: synthetic SQLite test proves successful read-only inspection, unchanged checkpoint/stage read-back, no raw attempt token disclosure, and denial of status, agent catalogue, approval-intent POST and MCP POST to the read-only token. The existing full token retains access.
+- `.env.example`: documents the optional secret without a value.
+- `docs/v8/READ_ONLY_OPERATOR_SCOPE.md`: authorization matrix, credential handling, threat boundary and deployment status.
+
+### Safety and preservation
+
+- Pre-change feature head is preserved at the rollback branch above.
+- No existing API contract was removed; the new route and optional parameter are additive.
+- No Render environment variable, hosted database, user data, Studio UI, provider credential, DNS, deployment or service setting was changed.
+- The read-only token is a scoped service credential, not per-human identity. Durable access auditing and operator authentication remain future requirements.
+- CI evidence will be appended after the implementation commit and exact final-head checks complete.

@@ -5,6 +5,7 @@ import json
 import tempfile
 import threading
 import unittest
+import uuid
 from pathlib import Path
 
 from unexpected_runtime.coordinator import Coordinator
@@ -27,9 +28,11 @@ class CommandCenterAPITests(unittest.TestCase):
             max_retries=0,
         )
         self.token = "command-center-test-token-" + "x" * 32
+        self.readonly_token = "command-center-readonly-test-token-" + "y" * 32
         self.server = create_server(
             coordinator=self.coordinator,
             api_token=self.token,
+            readonly_api_token=self.readonly_token,
             host="127.0.0.1",
             port=0,
         )
@@ -190,6 +193,45 @@ class CommandCenterAPITests(unittest.TestCase):
             "approval_ledger_path",
         ):
             self.assertNotIn(forbidden, serialized)
+
+    def test_readonly_operator_token_is_confined_to_recovery_inspection(self):
+        workflow_id = "operator-inspection-" + uuid.uuid4().hex
+        stage_key = "0001:execute"
+        attempt_token = "private-readonly-attempt-token"
+        self.coordinator.store.create_workflow_checkpoint(
+            workflow_id, "a" * 64, 1,
+            {"request": {"objective": "synthetic operator inspection"}, "completed_stages": []},
+        )
+        self.coordinator.store.begin_workflow_stage(
+            workflow_id, stage_key, 1, "b" * 64, attempt_token
+        )
+        before_checkpoint = self.coordinator.store.get_workflow_checkpoint(workflow_id)
+        before_stages = self.coordinator.store.list_workflow_stages(workflow_id)
+        route = f"/v1/operator/workflows/{workflow_id}/recovery-inspection"
+
+        status, report = self.request("GET", route, token=self.readonly_token)
+        self.assertEqual(status, 200, report)
+        self.assertEqual(report["disposition"], "manual_review_required")
+        self.assertFalse(report["automatic_replay_permitted"])
+        self.assertFalse(report["inspection_is_authorization"])
+        self.assertNotIn(attempt_token, json.dumps(report))
+        self.assertEqual(self.coordinator.store.get_workflow_checkpoint(workflow_id), before_checkpoint)
+        self.assertEqual(self.coordinator.store.list_workflow_stages(workflow_id), before_stages)
+
+        self.assertEqual(self.request("GET", "/v1/status", token=self.readonly_token)[0], 401)
+        self.assertEqual(self.request("GET", "/v1/agents", token=self.readonly_token)[0], 401)
+        self.assertEqual(
+            self.request(
+                "POST", "/v1/approval-intents",
+                body={"agent_id": "orchestrator", "objective": "read-only must not prepare",
+                      "inputs": {}, "required_permission": "repo_write"},
+                token=self.readonly_token,
+            )[0],
+            401,
+        )
+        self.assertEqual(self.request("POST", "/mcp", body={}, token=self.readonly_token)[0], 401)
+        self.assertEqual(self.request("GET", "/v1/status", token=self.token)[0], 200)
+        self.assertEqual(self.request("GET", route, token=self.token)[0], 200)
 
     def test_agent_registry_reports_exactly_38_roles(self):
         status, body = self.request("GET", "/v1/agents", token=self.token)

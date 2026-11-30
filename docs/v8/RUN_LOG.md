@@ -383,3 +383,41 @@ The run also verified the changed-file SHA-256 inventory for 13 changed paths. T
 - No Render environment variable, hosted database, user data, Studio UI, provider credential, DNS, deployment or service setting was changed.
 - The read-only token is a scoped service credential, not per-human identity. Durable access auditing and operator authentication remain future requirements.
 - CI evidence will be appended after the implementation commit and exact final-head checks complete.
+
+
+## Run 20 — 2026-11-30 — close read-only recovery inspection verification
+
+**Phase:** Phase 3, durable execution and operator recovery.
+
+**Baseline and rollback**
+- Re-verified core `main` at `2828fe281b60ea0a343b24973b411bbad650e93e`.
+- Resumed draft PR #19 on `upgrade/v8-recovery-inspection-20261126` at `ae8ebd839a50b63cbb22f0472b58b13aecc164a1`; it remains open, unmerged and not deployed.
+- Created rollback branch `backup/v8-core-pre-run20-log-20261130` at the exact pre-change feature SHA `ae8ebd839a50b63cbb22f0472b58b13aecc164a1`.
+- Compared the feature head with `main`: 21 commits ahead / 0 behind, 18 changed paths and 0 removed paths. The 19 line deletions reported by GitHub are edits within existing files, not file deletions.
+
+**Completed**
+- Closed the Run 19 exact-head CI verification gap and recorded the completed results below.
+- No application source, schema, dependency, UI, provider adapter or runtime behavior was changed in this run; this increment is verification closure and a persistent evidence update.
+- Rechecked the separate Studio PR #13 at head `53886cf8d5f8bcffe883157cef47a087061f2765`. Its mobile integration and TAAFT workflows remain green.
+
+**Verification**
+- Core GitHub Actions run [46216832814](https://github.com/soueilouay-creator/uneXxxx/actions/runs/46216832814) completed with all three jobs successful on exact head `ae8ebd839a50b63cbb22f0472b58b13aecc164a1`.
+- Runtime regression/security: `python -m unittest discover -s tests -v` — 463 tests, 3 skipped, 0 failures. Runtime compilation, JavaScript syntax, workflow YAML/Bash validation, resource/quality contracts, additive migration preservation, source integrity, changed-file SHA-256 inventory, Docker build, actual-container smoke test and CLI smoke tests passed.
+- PostgreSQL 17 release proof: `python -m unittest tests.test_postgres_workflow_stage_approval tests.test_postgres_backup_restore tests.test_workflow_reconciliation -v` — 18 tests, 0 failures. Migrations 001–008 applied in the disposable CI database; approval/reconciliation concurrency, abrupt-process recovery, pause/resume, append-only audit protections, transaction rollback and custom-archive backup/restore read-back passed.
+- Renderer E2E: `docker build --pull -f renderer/Dockerfile -t unexpected-creator-renderer:locked .` and `python -m unittest tests.test_creator_end_to_end -v` — 2 tests, 0 failures. A real vertical MP4 was rendered with worker networking disabled. Image manifest digest: `sha256:f4b2ecb5d7e45d00fe7cb7fe4cab27f7699218b20d6ff68268b473201d733a53`.
+- Studio mobile workflow [45536029645](https://github.com/soueilouay-creator/uneXpected-ai-studio/actions/runs/45536029645): 40/40 Node tests and 1/1 real Chromium IndexedDB test passed; 0 failures and 0 skips. Archive checksums and Docker build passed.
+- Studio TAAFT workflow [45536029689](https://github.com/soueilouay-creator/uneXpected-ai-studio/actions/runs/45536029689): 3/3 tests passed, 0 failures and 0 skips.
+
+**Hosted infrastructure and preservation**
+- Read-only Render inspection still shows `unexpected-v8-command-center` on `main` with auto-deploy off and `unexpected-ai-studio` on `main` with auto-deploy on. No Render PostgreSQL service is listed. The Studio auto-deploy guard remains on, so PR #13 must stay draft and must not be merged or deployed.
+- Read-only Neon inspection of project `unexpected-v8-unified` found 10 branches, all archived including the default `main`, and one manual snapshot dated 2026-11-07. No branch was unarchived or restored; no snapshot, credential, database row or setting was changed.
+- The core PR diff still contains 18 changed paths and no deleted files. Existing Studio PWA, source archive and TAAFT behavior remain covered by the passing checks; no live IndexedDB data was accessed.
+- No production migration, provider API request, credential change, Render service change, DNS change, merge or deployment occurred.
+
+**Costs**
+- No package, paid infrastructure, trial, subscription or provider/generation credit was added or consumed. GitHub Actions account-level billing is not exposed by the available connector and remains unverified.
+
+**Blocked / next**
+- The hosted command-center endpoint still lacks an independently verified live TLS/DNS/authentication handshake. The Neon branches are archived and there is no active Render PostgreSQL instance; production durability and backup/restore remain blocked.
+- The read-only token is a shared service credential, not per-human identity. Rotation/revocation workflow and durable access-attempt auditing remain unimplemented. No Studio UI integration is enabled.
+- Next increment: add an append-only, bounded operator-access audit ledger with SQLite/PostgreSQL parity and denial/failure tests. Keep it on a feature branch; do not apply it to hosted data or expose it to Studio until an active, backed-up database and operator identity boundary are verified.

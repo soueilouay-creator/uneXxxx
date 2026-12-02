@@ -55,6 +55,7 @@ This is a storage/service foundation, not a completed operator login system.
 
 - It is not yet wired into http_api.py, /mcp, the Studio UI, or the shared-token authorization path.
 - No public operator-provisioning endpoint or bootstrap administrator was added.
+- The service methods are internal provisioning primitives. actor_operator_id is audit attribution, not proof of an operator:manage permission; callers must remain trusted local provisioning code until a separate role/scope/approval gate is implemented.
 - No external identity provider, MFA, session management, or human login flow is configured.
 - Existing shared bearer credentials remain in effect until a separately reviewed, backwards-compatible cutover can be performed.
 - The hosted PostgreSQL environment is not active or backed up, and the hosted runtime DNS/TLS/authentication path remains unverified. Do not apply migration 009 to hosted data or expose these credentials to the Studio until those prerequisites are independently verified.

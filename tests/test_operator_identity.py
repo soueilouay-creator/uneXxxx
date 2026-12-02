@@ -70,7 +70,7 @@ class SQLiteOperatorIdentityTests(unittest.TestCase):
         self.assertEqual(invalid["reason_code"], "invalid_credential")
 
         attempts = self.service.list_access_attempts()
-        self.assertEqual(len(attempts), 4)  # operator creation, issuance and two attempts
+        self.assertEqual(len(attempts), 5)  # operator creation, issuance and three attempts
         self.assertEqual({item["reason_code"] for item in attempts} & {
             "authorized", "scope_missing", "invalid_credential"
         }, {"authorized", "scope_missing", "invalid_credential"})
@@ -180,7 +180,8 @@ class SQLiteOperatorIdentityTests(unittest.TestCase):
             )
 
     def test_append_only_guards_and_additive_schema_preserve_legacy_rows(self):
-        with self.store._session() as connection:
+        legacy_store = StateStore(Path(self.temp.name) / "legacy.sqlite3")
+        with legacy_store._session() as connection:
             connection.execute(
                 "INSERT INTO tasks(task_id,agent_id,status,payload_json,created_at,updated_at) "
                 "VALUES(?,?,?,?,?,?)",
@@ -191,37 +192,39 @@ class SQLiteOperatorIdentityTests(unittest.TestCase):
                 ("orchestrator", "legacy-operator-audit-memory", '{"keep":true}', 3.0),
             )
 
-        # Reopening the service repeats only CREATE TABLE/INDEX/TRIGGER IF NOT EXISTS.
-        reopened = OperatorIdentityService(self.store, clock=lambda: self.now)
-        issued = reopened.issue_credential(
-            self.operator_id, "append-only test", ["workflow:inspect"], self.now + 3600
+        # The new service adds only its own tables, indexes, and triggers.
+        service = OperatorIdentityService(legacy_store, clock=lambda: self.now)
+        legacy_operator_id = "legacy-operator-" + uuid.uuid4().hex
+        service.create_operator(legacy_operator_id, "Legacy preservation fixture")
+        issued = service.issue_credential(
+            legacy_operator_id, "append-only test", ["workflow:inspect"], self.now + 3600
         )
-        reopened.authorize(
+        service.authorize(
             issued["token"], action="workflow.inspect", resource="workflow:append-only",
             required_scope="workflow:inspect",
         )
-        attempt = reopened.list_access_attempts(1)[0]
+        attempt = service.list_access_attempts(1)[0]
 
         with self.assertRaises(sqlite3.IntegrityError):
-            with self.store._session() as connection:
+            with legacy_store._session() as connection:
                 connection.execute(
                     "UPDATE operator_access_attempts SET reason_code='tampered' WHERE attempt_id=?",
                     (attempt["attempt_id"],),
                 )
         with self.assertRaises(sqlite3.IntegrityError):
-            with self.store._session() as connection:
+            with legacy_store._session() as connection:
                 connection.execute(
                     "DELETE FROM operator_access_attempts WHERE attempt_id=?",
                     (attempt["attempt_id"],),
                 )
         with self.assertRaises(sqlite3.IntegrityError):
-            with self.store._session() as connection:
+            with legacy_store._session() as connection:
                 connection.execute(
                     "DELETE FROM operator_credentials WHERE credential_id=?",
                     (issued["credential_id"],),
                 )
 
-        with self.store._session() as connection:
+        with legacy_store._session() as connection:
             task = connection.execute(
                 "SELECT payload_json FROM tasks WHERE task_id=?",
                 ("legacy-operator-audit-task",),

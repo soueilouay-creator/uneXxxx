@@ -421,3 +421,38 @@ The run also verified the changed-file SHA-256 inventory for 13 changed paths. T
 - The hosted command-center endpoint still lacks an independently verified live TLS/DNS/authentication handshake. The Neon branches are archived and there is no active Render PostgreSQL instance; production durability and backup/restore remain blocked.
 - The read-only token is a shared service credential, not per-human identity. Rotation/revocation workflow and durable access-attempt auditing remain unimplemented. No Studio UI integration is enabled.
 - Next increment: add an append-only, bounded operator-access audit ledger with SQLite/PostgreSQL parity and denial/failure tests. Keep it on a feature branch; do not apply it to hosted data or expose it to Studio until an active, backed-up database and operator identity boundary are verified.
+
+
+## Run 21 — 2026-12-02 — per-person operator identity and access audit foundation
+
+**Phase:** Phase 5, identity, credential lifecycle and audit.
+
+### Baseline and rollback
+
+- Re-verified core main at `2828fe281b60ea0a343b24973b411bbad650e93e`.
+- Resumed the existing draft PR #19 on `upgrade/v8-recovery-inspection-20261126`; its pre-run head was `f557ff86d5bad3ecf2018e7f469d0ce42df26d5b`, 22 commits ahead / 0 behind main.
+- Created `backup/v8-core-pre-operator-identity-20261202` at the exact pre-change head.
+- PR #19 remains open, draft, unmerged and undeployed.
+
+### Added
+
+- `unexpected_runtime/operator_identity.py`: storage-neutral service over the existing StateStore `_session()` contract; per-person operator records; hashed high-entropy credentials; explicit scopes; expiry capped at 90 days; one-way revocation; atomic rotation; operator suspension; bounded authorization decisions; and append-only access attempts.
+- `migrations/009_operator_identity_access_audit.sql`: additive PostgreSQL schema for operators, credentials and access attempts; unique token digests; indexes; append-only audit triggers; no-delete guards; and one-way credential-revocation guard.
+- `tests/test_operator_identity.py`: SQLite lifecycle, scope, expiry, revocation, suspension, concurrency, append-only, audit-failure rollback and legacy-row preservation tests; PostgreSQL parity and single-winner concurrent rotation tests.
+- `docs/v8/OPERATOR_IDENTITY_AND_AUDIT.md`: data model, security guarantees, verification commands and explicit integration boundaries.
+- Updated `.github/workflows/ci.yml` to run the operator suite in the PostgreSQL 17 proof job and seed/read back legacy task and memory rows across migration 009.
+
+### Safety and preservation
+
+- The SQLite adapter creates only new tables, indexes and triggers with `IF NOT EXISTS` when the new service is explicitly instantiated. The PostgreSQL adapter requires migration 009 and does not auto-migrate.
+- Authorization and audit insertion share a transaction; injected audit-write failure must fail closed. Rotation revocation, replacement insertion and audit events share one transaction.
+- Existing shared bearer-token routes, MCP authorization, Studio UI, user data, memories, provider secrets and production behavior were not changed. The new service is not yet wired into HTTP/MCP or exposed to Studio.
+- No hosted database migration, production deployment, provider request, DNS change, credential change, package install, paid infrastructure or API credit was used.
+
+### Verification
+
+- Implementation and CI evidence are pending the exact-head GitHub Actions run after the changed-file SHA-256 inventory is updated. No test pass is claimed yet.
+
+### Next
+
+- Close exact-head SQLite/PostgreSQL CI, migration-preservation, inventory and Docker checks. Then design a separate authenticated provisioning/bootstrap and HTTP integration increment; keep the current shared-token behavior backwards compatible and do not connect the Studio until hosted TLS/auth and production backup/restore are verified.

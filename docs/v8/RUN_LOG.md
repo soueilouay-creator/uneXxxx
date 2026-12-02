@@ -451,7 +451,12 @@ The run also verified the changed-file SHA-256 inventory for 13 changed paths. T
 
 ### Verification
 
-- Implementation and CI evidence are pending the exact-head GitHub Actions run after the changed-file SHA-256 inventory is updated. No test pass is claimed yet.
+- Tested implementation commit: `01bf7ee1b76a9e6e68ccaf3bc347511e59b4a25e`.
+- PostgreSQL 17 release-proof job: passed, 12/12 job steps; migration 009 applied successfully.
+- Migration-preservation check: synthetic task and agent-memory rows were inserted before migration 009 and read back unchanged after it.
+- PostgreSQL 17 targeted command: `python -m unittest tests.test_postgres_workflow_stage_approval tests.test_postgres_backup_restore tests.test_workflow_reconciliation tests.test_operator_identity -v`; exit code 0, 26 tests passed in 4.365 seconds.
+- The changed-file SHA-256 inventory step in the PostgreSQL 16 runtime job passed.
+- The full PostgreSQL 16 regression/security suite and renderer E2E job were still in progress when this verification note was written; their outcomes are not claimed here.
 
 ### Next
 

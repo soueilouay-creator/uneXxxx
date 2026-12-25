@@ -39,13 +39,15 @@ class _RateLimiter:
             if len(self.entries)>2000: self.entries={k:v for k,v in self.entries.items() if now-v[0]<60}
             return count<=(self.limit if self.limit is not None else RATE_LIMIT_PER_MINUTE)
 
-def create_server(*, coordinator=None, api_token=None, host="127.0.0.1", port=0):
+def create_server(*, coordinator=None, api_token=None, readonly_api_token=None, host="127.0.0.1", port=0):
     active=coordinator or Coordinator()
     token=(os.getenv("UNEXPECTED_RUNTIME_API_TOKEN","") if api_token is None else str(api_token or "")).strip()
+    readonly_token=(os.getenv("UNEXPECTED_RUNTIME_READONLY_API_TOKEN","") if readonly_api_token is None else str(readonly_api_token or "")).strip()
     limiter=_RateLimiter()
     lifecycle_limiter=_RateLimiter(limit=3)
     quality_limiter=_RateLimiter(limit=3)
     android_video_limiter=_RateLimiter(limit=2)
+    recovery_inspection_limiter=_RateLimiter()
     # Reserve one task-pool worker for ordinary /v1/invoke requests.
     lifecycle_slots=threading.BoundedSemaphore(max(1, active.max_workers - 1))
     class Handler(BaseHTTPRequestHandler):
@@ -85,18 +87,26 @@ def create_server(*, coordinator=None, api_token=None, host="127.0.0.1", port=0)
                 except (TypeError,ValueError): item["payload"]={}
                 items.append(item)
             return items
-        def authorize(self):
-            if len(token)<32 or not token.isascii():
+        def _authorize_tokens(self, candidates):
+            valid_tokens=tuple(candidate for candidate in candidates if len(candidate)>=32 and candidate.isascii())
+            if not valid_tokens:
                 self.send_json(503,{"error":"Runtime API is locked."}); return False
-            supplied = self.headers.get("Authorization", "")
+            supplied=self.headers.get("Authorization","")
             try:
-                supplied_bytes = supplied.encode("ascii")
-                expected_bytes = ("Bearer " + token).encode("ascii")
+                supplied_bytes=supplied.encode("ascii")
             except UnicodeEncodeError:
                 self.send_json(401,{"error":"Unauthorized."}); return False
-            if not hmac.compare_digest(supplied_bytes, expected_bytes):
+            matched=False
+            for candidate in valid_tokens:
+                expected_bytes=("Bearer "+candidate).encode("ascii")
+                matched=hmac.compare_digest(supplied_bytes,expected_bytes) | matched
+            if not matched:
                 self.send_json(401,{"error":"Unauthorized."}); return False
             return True
+        def authorize(self):
+            return self._authorize_tokens((token,))
+        def authorize_readonly(self):
+            return self._authorize_tokens((token,readonly_token))
         def read_body(self):
             raw_length=self.headers.get("Content-Length")
             if raw_length is None:
@@ -204,6 +214,22 @@ def create_server(*, coordinator=None, api_token=None, host="127.0.0.1", port=0)
             if path=="/mobile" or path.startswith("/mobile/"):
                 return self.send_json(404,{"error":"Not found."})
             if not path.startswith("/v1/"): return self.send_json(404,{"error":"Not found."})
+            recovery_inspection=re.fullmatch(
+                r"/v1/operator/workflows/([A-Za-z0-9._:-]{1,128})/recovery-inspection",path
+            )
+            if recovery_inspection:
+                if not self.authorize_readonly(): return
+                identity=self.client_address[0] if self.client_address else "unknown"
+                if not recovery_inspection_limiter.allow(identity):
+                    return self.send_json(429,{"error":"Request rate limit exceeded."})
+                from .recovery_inspection import inspect_workflow_recovery
+                try:
+                    report=inspect_workflow_recovery(active.store,recovery_inspection.group(1))
+                except ValueError:
+                    return self.send_json(400,{"error":"Invalid workflow identifier."})
+                except Exception:
+                    return self.send_json(503,{"error":"Workflow recovery inspection is unavailable."})
+                return self.send_json(200,report)
             if not self.authorize(): return
             query=parse_qs(parsed.query)
             limit=self.bounded_limit(query)
